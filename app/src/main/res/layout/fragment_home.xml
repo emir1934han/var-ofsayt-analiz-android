@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Match Analyzer"
+        android:text="VAR Ofsayt Analiz"
         android:textSize="26sp"
         android:textStyle="bold"
         android:layout_marginBottom="8dp" />
@@ -18,7 +18,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Hız ve 2D Taktik Analiz İstemcisi"
+        android:text="Fotoğraftan ofsayt çizgisi ve pozisyon inceleme"
         android:textSize="14sp"
         android:layout_marginBottom="32dp" />
 
@@ -26,14 +26,14 @@
         android:id="@+id/btnAnalyze"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Yeni Maç Analizi"
+        android:text="Yeni VAR Analizi"
         android:layout_marginBottom="12dp" />
 
     <Button
         android:id="@+id/btnHistory"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Geçmiş Analizler"
+        android:text="Kayıtlı Analizler"
         android:layout_marginBottom="12dp" />
 
     <Button

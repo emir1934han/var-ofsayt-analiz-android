@@ -1,14 +1,15 @@
-# Match Analyzer (Android)
+VAR Ofsayt Analiz (Android)
 
-Futbol maç kesitlerinden oyuncu koşu hızı, şut hızı ve 2D taktik radar verilerini görüntüleyen Kotlin tabanlı Android istemci uygulaması. Görüntü işleme analizleri `match-vision-backend` servisi üzerinden yürütülür.
+Maç ekran görüntüleri üzerinden perspektif tabanlı ofsayt çizgisi çizme ve santimetre bazlı pozisyon inceleme Android uygulaması.
 
-## Mimari ve Ekranlar
-- `MainActivity` / `HomeFragment`: Ana menü ve ekran yönlendirmeleri.
-- `AnalyzeActivity`: Video kesiti seçimi, analiz sonuçları ve 2D radar görünümü.
-- `HistoryActivity`: Kayıtlı analiz geçmişinin listelenmesi.
-- `QRReadActivity`: Paylaşılan analiz özetlerinin QR kod üzerinden okunması.
-- `model/MatchAnalysis.kt`: Analiz verileri için temel veri modeli.
+## Özellikler
+- Galeriden maç fotoğrafı seçme
+- 2 paralel saha çizgisi (ufuk noktası) ile perspektife uygun ofsayt çizgisi oluşturma
+- Savunmacı ve hücumcu noktalarını dokunarak ve sürükleyerek ayarlama
+- Hücum yönü değiştirme (Sağ / Sol) ve anlık ofsayt / temiz kararı
+- Kayıtlı analiz geçmişi ve QR paylaşım ekranları
 
-## Gereksinimler
-- Android Studio (Kotlin DSL)
-- Android SDK API 24+
+## Kullanılan Teknolojiler
+- Kotlin
+- Android Studio (Canvas, Custom View)
+- SQLite

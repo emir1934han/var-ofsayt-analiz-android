@@ -1,24 +1,92 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/main"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#14171C"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="12dp">
 
     <TextView
-        android:layout_width="wrap_content"
+        android:id="@+id/tvStep"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Maç Kesiti Analizi"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp" />
+        android:background="#232833"
+        android:padding="10dp"
+        android:text="Analiz icin mac fotografi secin"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
 
-    <Button
-        android:id="@+id/btnBack"
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:id="@+id/layoutVerdict"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Geri" />
+        android:layout_marginTop="8dp"
+        android:background="#3A404D"
+        android:orientation="vertical"
+        android:padding="10dp">
+
+        <TextView
+            android:id="@+id/tvVerdictTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="KARAR BEKLENIYOR"
+            android:textColor="#FFFFFF"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvVerdictDetail"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="4 referans noktasi + 2 oyuncu secin"
+            android:textColor="#E2E6EE"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <com.example.matchanalyzer.VarOverlayView
+        android:id="@+id/varOverlayView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/btnPickPhoto"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="Foto Sec" />
+
+        <Button
+            android:id="@+id/btnDirection"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="Yon: Sag" />
+
+        <Button
+            android:id="@+id/btnUndo"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="Geri Al" />
+
+        <Button
+            android:id="@+id/btnReset"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Sifirla" />
+    </LinearLayout>
 
 </LinearLayout>

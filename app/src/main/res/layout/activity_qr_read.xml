@@ -16,6 +16,28 @@
         android:layout_marginBottom="16dp" />
 
     <Button
+        android:id="@+id/btnStartScan"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Kamera ile QR Kod Tara"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Okunan Rapor:"
+        android:textStyle="bold"
+        android:layout_marginBottom="6dp" />
+
+    <TextView
+        android:id="@+id/txtScanResult"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Henüz tarama yapılmadı."
+        android:textSize="15sp"
+        android:layout_marginBottom="20dp" />
+
+    <Button
         android:id="@+id/btnBack"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
