@@ -21,7 +21,10 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".AnalyzeActivity" android:exported="false" />
+        <activity
+            android:name=".AnalyzeActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
         <activity android:name=".HistoryActivity" android:exported="false" />
         <activity android:name=".QRCreateActivity" android:exported="false" />
         <activity android:name=".QRReadActivity" android:exported="false" />

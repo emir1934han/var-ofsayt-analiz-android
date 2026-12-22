@@ -38,6 +38,10 @@ class AnalyzeActivity : AppCompatActivity() {
         tvVerdictDetail = findViewById(R.id.tvVerdictDetail)
         btnDirection = findViewById(R.id.btnDirection)
 
+        val btnResetZoom = findViewById<Button>(R.id.btnResetZoom)
+        btnResetZoom.setOnClickListener {
+            varOverlayView.resetZoom()
+        }
         val btnPickPhoto = findViewById<Button>(R.id.btnPickPhoto)
         val btnUndo = findViewById<Button>(R.id.btnUndo)
         val btnReset = findViewById<Button>(R.id.btnReset)
@@ -61,7 +65,7 @@ class AnalyzeActivity : AppCompatActivity() {
 
         btnDirection.setOnClickListener {
             val isRight = varOverlayView.toggleAttackDirection()
-            btnDirection.text = if (isRight) "Yon: Sag" else "Yon: Sol"
+            btnDirection.text = if (isRight) "Yön: Sağ" else "Yön: Sol"
         }
 
         btnUndo.setOnClickListener {
