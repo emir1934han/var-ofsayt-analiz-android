@@ -14,7 +14,8 @@
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:screenOrientation="sensorLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -25,9 +26,20 @@
             android:name=".AnalyzeActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
-        <activity android:name=".HistoryActivity" android:exported="false" />
-        <activity android:name=".QRCreateActivity" android:exported="false" />
-        <activity android:name=".QRReadActivity" android:exported="false" />
 
+        <activity
+            android:name=".HistoryActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
+        <activity
+            android:name=".QRCreateActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
+        <activity
+            android:name=".QRReadActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
     </application>
 </manifest>

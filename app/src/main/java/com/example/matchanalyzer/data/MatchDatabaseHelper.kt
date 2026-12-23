@@ -15,11 +15,12 @@ class MatchDatabaseHelper(context: Context) :
             CREATE TABLE $TABLE_ANALYSES (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,
-                max_shot_speed REAL NOT NULL,
-                max_player_speed REAL NOT NULL,
-                avg_player_speed REAL NOT NULL,
-                team_a_count INTEGER NOT NULL,
-                team_b_count INTEGER NOT NULL,
+                verdict TEXT NOT NULL,
+                diff_cm INTEGER NOT NULL,
+                mode TEXT NOT NULL,
+                attack_direction TEXT NOT NULL,
+                report_path TEXT NOT NULL DEFAULT '',
+                report_url TEXT NOT NULL DEFAULT '',
                 created_at INTEGER NOT NULL
             )
             """.trimIndent()
@@ -27,6 +28,7 @@ class MatchDatabaseHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        db.execSQL("DROP TABLE IF EXISTS analyses")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_ANALYSES")
         onCreate(db)
     }
@@ -34,14 +36,22 @@ class MatchDatabaseHelper(context: Context) :
     fun insert(analysis: MatchAnalysis): Long {
         val values = ContentValues().apply {
             put("title", analysis.title)
-            put("max_shot_speed", analysis.maxShotSpeedKmh)
-            put("max_player_speed", analysis.maxPlayerSpeedKmh)
-            put("avg_player_speed", analysis.avgPlayerSpeedKmh)
-            put("team_a_count", analysis.teamACount)
-            put("team_b_count", analysis.teamBCount)
+            put("verdict", analysis.verdict)
+            put("diff_cm", analysis.diffCm)
+            put("mode", analysis.mode)
+            put("attack_direction", analysis.attackDirection)
+            put("report_path", analysis.reportPath)
+            put("report_url", analysis.reportUrl)
             put("created_at", analysis.createdAt)
         }
         return writableDatabase.insert(TABLE_ANALYSES, null, values)
+    }
+
+    fun updateReportUrl(id: Int, url: String) {
+        val values = ContentValues().apply {
+            put("report_url", url)
+        }
+        writableDatabase.update(TABLE_ANALYSES, values, "id = ?", arrayOf(id.toString()))
     }
 
     fun getAll(): List<MatchAnalysis> {
@@ -61,11 +71,12 @@ class MatchDatabaseHelper(context: Context) :
                     MatchAnalysis(
                         id = it.getInt(it.getColumnIndexOrThrow("id")),
                         title = it.getString(it.getColumnIndexOrThrow("title")),
-                        maxShotSpeedKmh = it.getDouble(it.getColumnIndexOrThrow("max_shot_speed")),
-                        maxPlayerSpeedKmh = it.getDouble(it.getColumnIndexOrThrow("max_player_speed")),
-                        avgPlayerSpeedKmh = it.getDouble(it.getColumnIndexOrThrow("avg_player_speed")),
-                        teamACount = it.getInt(it.getColumnIndexOrThrow("team_a_count")),
-                        teamBCount = it.getInt(it.getColumnIndexOrThrow("team_b_count")),
+                        verdict = it.getString(it.getColumnIndexOrThrow("verdict")),
+                        diffCm = it.getInt(it.getColumnIndexOrThrow("diff_cm")),
+                        mode = it.getString(it.getColumnIndexOrThrow("mode")),
+                        attackDirection = it.getString(it.getColumnIndexOrThrow("attack_direction")),
+                        reportPath = it.getString(it.getColumnIndexOrThrow("report_path")),
+                        reportUrl = it.getString(it.getColumnIndexOrThrow("report_url")),
                         createdAt = it.getLong(it.getColumnIndexOrThrow("created_at"))
                     )
                 )
@@ -74,13 +85,20 @@ class MatchDatabaseHelper(context: Context) :
         return list
     }
 
+    fun getCount(): Int {
+        val cursor = readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE_ANALYSES", null)
+        cursor.use {
+            return if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
     fun deleteById(id: Int) {
         writableDatabase.delete(TABLE_ANALYSES, "id = ?", arrayOf(id.toString()))
     }
 
     companion object {
-        private const val DB_NAME = "match_analyzer.db"
-        private const val DB_VERSION = 1
-        private const val TABLE_ANALYSES = "analyses"
+        private const val DB_NAME = "var_offside_analyzer.db"
+        private const val DB_VERSION = 3
+        private const val TABLE_ANALYSES = "var_analyses"
     }
 }
