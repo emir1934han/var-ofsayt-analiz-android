@@ -54,9 +54,9 @@ class AnalyzeActivity : AppCompatActivity() {
         "oyun_5" to true,
         "oyun_6" to false,
         "oyun_7" to true,
-        "oyun_8" to false,
+        "oyun_8" to true,
         "oyun_9" to true,
-        "oyun_10" to false
+        "oyun_10" to true
     )
 
     private val pickImageLauncher =
