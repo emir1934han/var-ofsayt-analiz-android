@@ -4,7 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-data class MatchAnalysis(
+data class VarAnalysis(
     val id: Int = 0,
     val title: String,
     val verdict: String,
@@ -20,14 +20,14 @@ data class MatchAnalysis(
     fun toQrSummary(): String {
         val dateText = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(createdAt))
         val detail = if (isOffside()) "Hücumcu +$diffCm cm önde" else "Savunma $diffCm cm önde/hizada"
-        return buildString {
-            appendLine("VAR Ofsayt Analiz Raporu")
-            appendLine("Pozisyon: $title")
-            appendLine("Karar: $verdict")
-            appendLine("Fark: $detail")
-            appendLine("Yöntem: $mode")
-            appendLine("Hücum Yönü: $attackDirection")
-            append("Tarih: $dateText")
-        }
+        return """
+            VAR Ofsayt Analiz Raporu
+            Pozisyon: $title
+            Karar: $verdict
+            Fark: $detail
+            Yöntem: $mode
+            Hücum Yönü: $attackDirection
+            Tarih: $dateText
+        """.trimIndent()
     }
 }

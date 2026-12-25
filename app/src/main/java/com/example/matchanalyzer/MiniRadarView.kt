@@ -1,7 +1,10 @@
 package com.example.matchanalyzer
 
 import android.content.Context
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
 import android.util.AttributeSet
 import android.view.View
 
@@ -20,12 +23,7 @@ class MiniRadarView @JvmOverloads constructor(
         strokeWidth = 2.5f
         style = Paint.Style.STROKE
     }
-    private val defLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(45, 155, 250)
-        strokeWidth = 3.5f
-    }
-    private val attLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(240, 55, 50)
+    private val playerLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         strokeWidth = 3.5f
     }
     private val dotFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -50,11 +48,9 @@ class MiniRadarView @JvmOverloads constructor(
 
     fun drawRadarToCanvas(canvas: Canvas, w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
-        val stripeCount = 10
-        val stripeW = w / stripeCount
-        for (i in 0 until stripeCount) {
-            val p = if (i % 2 == 0) stripeLight else stripeDark
-            canvas.drawRect(i * stripeW, 0f, (i + 1) * stripeW, h, p)
+        val stripeW = w / 10f
+        for (i in 0 until 10) {
+            canvas.drawRect(i * stripeW, 0f, (i + 1) * stripeW, h, if (i % 2 == 0) stripeLight else stripeDark)
         }
 
         val mx = w * 0.045f
@@ -68,34 +64,26 @@ class MiniRadarView @JvmOverloads constructor(
         canvas.drawLine(midX, my, midX, my + innerH, linePaint)
         canvas.drawCircle(midX, midY, innerH * 0.16f, linePaint)
 
-        val boxW = innerW * (16.5f / 105f)
-        val boxH = innerH * (40.32f / 68f)
-        val boxTop = midY - boxH * 0.5f
-        canvas.drawRect(mx, boxTop, mx + boxW, boxTop + boxH, linePaint)
-        canvas.drawRect(mx + innerW - boxW, boxTop, mx + innerW, boxTop + boxH, linePaint)
+        drawSymmetricBoxes(canvas, mx, midY, innerW, innerW * (16.5f / 105f), innerH * (40.32f / 68f))
+        drawSymmetricBoxes(canvas, mx, midY, innerW, innerW * (5.5f / 105f), innerH * (18.32f / 68f))
 
-        val goalW = innerW * (5.5f / 105f)
-        val goalH = innerH * (18.32f / 68f)
-        val goalTop = midY - goalH * 0.5f
-        canvas.drawRect(mx, goalTop, mx + goalW, goalTop + goalH, linePaint)
-        canvas.drawRect(mx + innerW - goalW, goalTop, mx + innerW, goalTop + goalH, linePaint)
+        defNorm?.let { drawPlayer(canvas, it, Color.rgb(45, 155, 250), mx, my, innerW, innerH) }
+        attNorm?.let { drawPlayer(canvas, it, Color.rgb(240, 55, 50), mx, my, innerW, innerH) }
+    }
 
-        defNorm?.let { pt ->
-            val dx = mx + pt.x.coerceIn(0.02f, 0.98f) * innerW
-            val dy = my + pt.y.coerceIn(0.06f, 0.94f) * innerH
-            canvas.drawLine(dx, my, dx, my + innerH, defLinePaint)
-            dotFillPaint.color = Color.rgb(45, 155, 250)
-            canvas.drawCircle(dx, dy, 6.5f, dotFillPaint)
-            canvas.drawCircle(dx, dy, 6.5f, dotStrokePaint)
-        }
+    private fun drawSymmetricBoxes(canvas: Canvas, mx: Float, midY: Float, innerW: Float, boxW: Float, boxH: Float) {
+        val top = midY - boxH * 0.5f
+        canvas.drawRect(mx, top, mx + boxW, top + boxH, linePaint)
+        canvas.drawRect(mx + innerW - boxW, top, mx + innerW, top + boxH, linePaint)
+    }
 
-        attNorm?.let { pt ->
-            val ax = mx + pt.x.coerceIn(0.02f, 0.98f) * innerW
-            val ay = my + pt.y.coerceIn(0.06f, 0.94f) * innerH
-            canvas.drawLine(ax, my, ax, my + innerH, attLinePaint)
-            dotFillPaint.color = Color.rgb(240, 55, 50)
-            canvas.drawCircle(ax, ay, 6.5f, dotFillPaint)
-            canvas.drawCircle(ax, ay, 6.5f, dotStrokePaint)
-        }
+    private fun drawPlayer(canvas: Canvas, pt: PointF, color: Int, mx: Float, my: Float, innerW: Float, innerH: Float) {
+        val px = mx + pt.x.coerceIn(0.02f, 0.98f) * innerW
+        val py = my + pt.y.coerceIn(0.06f, 0.94f) * innerH
+        playerLinePaint.color = color
+        dotFillPaint.color = color
+        canvas.drawLine(px, my, px, my + innerH, playerLinePaint)
+        canvas.drawCircle(px, py, 6.5f, dotFillPaint)
+        canvas.drawCircle(px, py, 6.5f, dotStrokePaint)
     }
 }

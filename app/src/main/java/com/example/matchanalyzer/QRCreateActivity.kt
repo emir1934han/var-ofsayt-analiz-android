@@ -12,7 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.example.matchanalyzer.data.MatchDatabaseHelper
+import com.example.matchanalyzer.data.VarDatabaseHelper
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -26,23 +26,21 @@ import java.net.URL
 class QRCreateActivity : AppCompatActivity() {
 
     private var generatedBitmap: Bitmap? = null
-    private var qrPayload: String = ""
 
     private val saveFile = registerForActivityResult(
         ActivityResultContracts.CreateDocument("image/png")
     ) { uri ->
-        val bitmap = generatedBitmap
-        if (uri != null && bitmap != null) {
-            try {
-                val saved = contentResolver.openOutputStream(uri)?.use {
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-                } ?: false
-                val msg = if (saved) "QR kod kaydedildi" else "Dosya kaydedilemedi"
-                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(this, "Kaydetme sırasında hata oluştu", Toast.LENGTH_SHORT).show()
-            }
+        val bitmap = generatedBitmap ?: return@registerForActivityResult
+        if (uri == null) return@registerForActivityResult
+        val msg = try {
+            val saved = contentResolver.openOutputStream(uri)?.use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            } ?: false
+            if (saved) "QR kod kaydedildi" else "Dosya kaydedilemedi"
+        } catch (_: Exception) {
+            "Kaydetme sırasında hata oluştu"
         }
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,39 +58,32 @@ class QRCreateActivity : AppCompatActivity() {
         val imgPreview = findViewById<ImageView>(R.id.imgReportPreview)
         val tvStatus = findViewById<TextView>(R.id.tvQrStatus)
         val txtSummary = findViewById<TextView>(R.id.txtQrSummary)
-        val btnSaveQr = findViewById<Button>(R.id.btnSaveQr)
-        val btnBack = findViewById<Button>(R.id.btnBack)
 
         val analysisId = intent.getIntExtra("analysis_id", -1)
         val reportPath = intent.getStringExtra("report_path").orEmpty()
         val existingUrl = intent.getStringExtra("report_url").orEmpty()
         val summaryText = intent.getStringExtra("qr_text").orEmpty()
+        val reportFile = File(reportPath)
 
         txtSummary.text = summaryText
 
-        if (reportPath.isNotBlank()) {
-            val f = File(reportPath)
-            if (f.exists()) {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                imgPreview.setImageBitmap(BitmapFactory.decodeFile(f.absolutePath, opts))
-            }
+        if (reportPath.isNotBlank() && reportFile.exists()) {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+            imgPreview.setImageBitmap(BitmapFactory.decodeFile(reportFile.absolutePath, opts))
         }
 
         when {
             existingUrl.startsWith("http") -> {
                 showQr(existingUrl, imgQr, tvStatus, "Kamerayla okutunca VAR Rapor PNG açılır")
             }
-            reportPath.isNotBlank() && File(reportPath).exists() -> {
+            reportPath.isNotBlank() && reportFile.exists() -> {
                 tvStatus.text = "Rapor görseli yükleniyor..."
                 Thread {
-                    val file = File(reportPath)
-                    val uploadedUrl = uploadToCatbox(file) ?: uploadToTmpFiles(file)
+                    val uploadedUrl = uploadReport(reportFile)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         if (uploadedUrl != null) {
-                            if (analysisId > 0) {
-                                MatchDatabaseHelper(this).updateReportUrl(analysisId, uploadedUrl)
-                            }
+                            if (analysisId > 0) VarDatabaseHelper(this).updateReportUrl(analysisId, uploadedUrl)
                             showQr(uploadedUrl, imgQr, tvStatus, "Kamerayla okutunca VAR Rapor PNG açılır")
                         } else {
                             showQr(summaryText, imgQr, tvStatus, "Çevrimdışı: Metin özeti ile QR oluşturuldu")
@@ -105,7 +96,7 @@ class QRCreateActivity : AppCompatActivity() {
             }
         }
 
-        btnSaveQr.setOnClickListener {
+        findViewById<Button>(R.id.btnSaveQr).setOnClickListener {
             if (generatedBitmap == null) {
                 Toast.makeText(this, "QR kod henüz hazır değil", Toast.LENGTH_SHORT).show()
             } else {
@@ -113,11 +104,10 @@ class QRCreateActivity : AppCompatActivity() {
             }
         }
 
-        btnBack.setOnClickListener { finish() }
+        findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
     }
 
     private fun showQr(payload: String, imgQr: ImageView, tvStatus: TextView, statusMsg: String) {
-        qrPayload = payload
         try {
             generatedBitmap = createQRCode(payload)
             imgQr.setImageBitmap(generatedBitmap)
@@ -127,46 +117,29 @@ class QRCreateActivity : AppCompatActivity() {
         }
     }
 
-    private fun uploadToCatbox(file: File): String? {
+    private fun uploadReport(file: File): String? {
+        val catbox = uploadFile("https://catbox.moe/user/api.php", "fileToUpload", file, "reqtype" to "fileupload")
+        if (catbox != null && catbox.startsWith("https://")) return catbox
+
+        val tmpBody = uploadFile("https://tmpfiles.org/api/v1/upload", "file", file) ?: return null
         return try {
-            val boundary = "----VarBoundary${System.currentTimeMillis()}"
-            val conn = (URL("https://catbox.moe/user/api.php").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 15000
-                readTimeout = 20000
-                setRequestProperty("User-Agent", "Mozilla/5.0")
-                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            }
-
-            DataOutputStream(conn.outputStream).use { out ->
-                out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"reqtype\"\r\n\r\n")
-                out.writeBytes("fileupload\r\n")
-
-                out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"fileToUpload\"; filename=\"${file.name}\"\r\n")
-                out.writeBytes("Content-Type: image/png\r\n\r\n")
-                out.write(file.readBytes())
-                out.writeBytes("\r\n--$boundary--\r\n")
-                out.flush()
-            }
-
-            if (conn.responseCode == 200) {
-                val res = conn.inputStream.bufferedReader().readText().trim()
-                if (res.startsWith("https://")) res else null
-            } else {
-                null
-            }
+            JSONObject(tmpBody).getJSONObject("data").getString("url")
+                .replace("http://", "https://")
+                .replace("tmpfiles.org/", "tmpfiles.org/dl/")
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun uploadToTmpFiles(file: File): String? {
+    private fun uploadFile(
+        endpoint: String,
+        fileField: String,
+        file: File,
+        extraField: Pair<String, String>? = null
+    ): String? {
         return try {
             val boundary = "----VarBoundary${System.currentTimeMillis()}"
-            val conn = (URL("https://tmpfiles.org/api/v1/upload").openConnection() as HttpURLConnection).apply {
+            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 15000
@@ -176,30 +149,24 @@ class QRCreateActivity : AppCompatActivity() {
             }
 
             DataOutputStream(conn.outputStream).use { out ->
-                out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"${file.name}\"\r\n")
-                out.writeBytes("Content-Type: image/png\r\n\r\n")
+                if (extraField != null) {
+                    out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"${extraField.first}\"\r\n\r\n${extraField.second}\r\n")
+                }
+                out.writeBytes("--$boundary\r\nContent-Disposition: form-data; name=\"$fileField\"; filename=\"${file.name}\"\r\nContent-Type: image/png\r\n\r\n")
                 out.write(file.readBytes())
                 out.writeBytes("\r\n--$boundary--\r\n")
                 out.flush()
             }
 
-            if (conn.responseCode == 200) {
-                val body = conn.inputStream.bufferedReader().readText()
-                val rawUrl = JSONObject(body).getJSONObject("data").getString("url")
-                rawUrl.replace("http://", "https://").replace("tmpfiles.org/", "tmpfiles.org/dl/")
-            } else {
-                null
-            }
+            if (conn.responseCode == 200) conn.inputStream.bufferedReader().readText().trim() else null
         } catch (_: Exception) {
             null
         }
     }
 
     private fun createQRCode(text: String): Bitmap {
-        val writer = QRCodeWriter()
         val hints = mapOf(EncodeHintType.CHARACTER_SET to "UTF-8")
-        val bitMatrix = writer.encode(text, BarcodeFormat.QR_CODE, 600, 600, hints)
+        val bitMatrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 600, 600, hints)
         return BarcodeEncoder().createBitmap(bitMatrix)
     }
 }

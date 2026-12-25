@@ -33,15 +33,11 @@ class QRReadActivity : AppCompatActivity() {
         }
 
         txtScanResult.text = content
-        if (content.startsWith("http://") || content.startsWith("https://")) {
-            lastScannedUrl = content
-            btnOpenLink.visibility = View.VISIBLE
-            loadImageFromUrl(content)
-        } else {
-            lastScannedUrl = null
-            btnOpenLink.visibility = View.GONE
-            imgScannedReport.setImageDrawable(null)
-        }
+        val isUrl = content.startsWith("http://") || content.startsWith("https://")
+        lastScannedUrl = if (isUrl) content else null
+        btnOpenLink.visibility = if (isUrl) View.VISIBLE else View.GONE
+
+        if (isUrl) loadImageFromUrl(content) else imgScannedReport.setImageDrawable(null)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,17 +56,15 @@ class QRReadActivity : AppCompatActivity() {
         btnOpenLink = findViewById(R.id.btnOpenLink)
 
         findViewById<Button>(R.id.btnStartScan).setOnClickListener {
-            val options = ScanOptions().apply {
+            barcodeLauncher.launch(ScanOptions().apply {
                 setPrompt("VAR Rapor QR kodunu kameraya gösterin")
                 setBeepEnabled(true)
                 setOrientationLocked(false)
-            }
-            barcodeLauncher.launch(options)
+            })
         }
 
         btnOpenLink.setOnClickListener {
-            val url = lastScannedUrl ?: return@setOnClickListener
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            lastScannedUrl?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
         }
 
         findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }

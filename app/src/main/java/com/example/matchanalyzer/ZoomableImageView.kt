@@ -39,15 +39,9 @@ class ZoomableImageView @JvmOverloads constructor(
             }
 
             override fun onScale(detector: ScaleGestureDetector): Boolean {
-                val oldScale = zoomScale
-                zoomScale = (zoomScale * detector.scaleFactor).coerceIn(1f, 6f)
-                val factor = zoomScale / oldScale
-                panX = detector.focusX - (lastFocusX - panX) * factor
-                panY = detector.focusY - (lastFocusY - panY) * factor
+                applyZoom(zoomScale * detector.scaleFactor, detector.focusX, detector.focusY, lastFocusX, lastFocusY)
                 lastFocusX = detector.focusX
                 lastFocusY = detector.focusY
-                clampPan()
-                invalidate()
                 return true
             }
         }
@@ -57,17 +51,7 @@ class ZoomableImageView @JvmOverloads constructor(
         context,
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (zoomScale > 1.05f) {
-                    resetZoom()
-                } else {
-                    val oldScale = zoomScale
-                    zoomScale = 2.6f
-                    val factor = zoomScale / oldScale
-                    panX = e.x - (e.x - panX) * factor
-                    panY = e.y - (e.y - panY) * factor
-                    clampPan()
-                    invalidate()
-                }
+                if (zoomScale > 1.05f) resetZoom() else applyZoom(2.6f, e.x, e.y)
                 return true
             }
         }
@@ -87,6 +71,16 @@ class ZoomableImageView @JvmOverloads constructor(
         invalidate()
     }
 
+    private fun applyZoom(targetScale: Float, focusX: Float, focusY: Float, prevX: Float = focusX, prevY: Float = focusY) {
+        val oldScale = zoomScale
+        zoomScale = targetScale.coerceIn(1f, 6f)
+        val factor = zoomScale / oldScale
+        panX = focusX - (prevX - panX) * factor
+        panY = focusY - (prevY - panY) * factor
+        clampPan()
+        invalidate()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateBaseRect()
@@ -99,9 +93,7 @@ class ZoomableImageView @JvmOverloads constructor(
         val scale = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
         val drawW = bmp.width * scale
         val drawH = bmp.height * scale
-        val left = (width - drawW) / 2f
-        val top = (height - drawH) / 2f
-        baseRect.set(left, top, left + drawW, top + drawH)
+        baseRect.set((width - drawW) / 2f, (height - drawH) / 2f, (width + drawW) / 2f, (height + drawH) / 2f)
     }
 
     private fun clampPan() {
@@ -136,14 +128,10 @@ class ZoomableImageView @JvmOverloads constructor(
                     lastPanX = event.x
                     lastPanY = event.y
                 }
-                return true
             }
-
-            MotionEvent.ACTION_POINTER_DOWN -> {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 isPanning = false
-                return true
             }
-
             MotionEvent.ACTION_MOVE -> {
                 if (isPanning && event.pointerCount == 1) {
                     panX += event.x - lastPanX
@@ -153,12 +141,6 @@ class ZoomableImageView @JvmOverloads constructor(
                     clampPan()
                     invalidate()
                 }
-                return true
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                isPanning = false
-                return true
             }
         }
         return true

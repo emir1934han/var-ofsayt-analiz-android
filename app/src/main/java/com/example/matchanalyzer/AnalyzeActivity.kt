@@ -1,17 +1,17 @@
 package com.example.matchanalyzer
 
-import android.app.Dialog
-import android.graphics.drawable.ColorDrawable
-import android.view.ViewGroup
-import android.view.Window
 import android.app.AlertDialog
+import android.app.Dialog
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.view.Window
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -19,18 +19,13 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import com.example.matchanalyzer.data.MatchDatabaseHelper
-import com.example.matchanalyzer.model.MatchAnalysis
+import com.example.matchanalyzer.data.VarDatabaseHelper
+import com.example.matchanalyzer.model.VarAnalysis
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-data class QuizQuestion(
-    val drawableName: String,
-    val isOffside: Boolean
-)
 
 class AnalyzeActivity : AppCompatActivity() {
 
@@ -44,61 +39,52 @@ class AnalyzeActivity : AppCompatActivity() {
     private lateinit var tvVerdictTitle: TextView
     private lateinit var tvVerdictDetail: TextView
     private lateinit var tvSelectedPoint: TextView
-    private lateinit var btnToggleMode: Button
-    private lateinit var btnDirection: Button
-    private lateinit var btnGrassMask: Button
-    private lateinit var dbHelper: MatchDatabaseHelper
+    private lateinit var dbHelper: VarDatabaseHelper
 
     private var pendingReportBitmap: Bitmap? = null
-
-    private var isGameMode = false
-    private val quizCatalog = listOf(
-        QuizQuestion("oyun_1", false),
-        QuizQuestion("oyun_2", false),
-        QuizQuestion("oyun_3", false),
-        QuizQuestion("oyun_4", true),
-        QuizQuestion("oyun_5", true),
-        QuizQuestion("oyun_6", false),
-        QuizQuestion("oyun_7", true),
-        QuizQuestion("oyun_8", false),
-        QuizQuestion("oyun_9", true),
-        QuizQuestion("oyun_10", false)
-    )
     private var activeQuizList = listOf<Pair<Int, Boolean>>()
     private var quizIndex = 0
     private var quizScore = 0
 
+    private val quizCatalog = listOf(
+        "oyun_1" to false,
+        "oyun_2" to false,
+        "oyun_3" to false,
+        "oyun_4" to true,
+        "oyun_5" to true,
+        "oyun_6" to false,
+        "oyun_7" to true,
+        "oyun_8" to false,
+        "oyun_9" to true,
+        "oyun_10" to false
+    )
+
     private val pickImageLauncher =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri != null) {
-                loadBitmapFromUri(uri)
-            }
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) loadBitmapFromUri(uri)
         }
 
     private val saveReportLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri: Uri? ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
             val bmp = pendingReportBitmap
-            if (uri != null && bmp != null) {
-                try {
-                    val saved = contentResolver.openOutputStream(uri)?.use {
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
-                    } ?: false
-                    val msg = if (saved) "VAR raporu kaydedildi" else "Rapor kaydedilemedi"
-                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-                } catch (_: Exception) {
-                    Toast.makeText(this, "Kaydetme sırasında hata oluştu", Toast.LENGTH_SHORT).show()
-                }
-            }
             pendingReportBitmap = null
+            if (uri == null || bmp == null) return@registerForActivityResult
+            val msg = try {
+                val saved = contentResolver.openOutputStream(uri)?.use {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                } ?: false
+                if (saved) "VAR raporu kaydedildi" else "Rapor kaydedilemedi"
+            } catch (_: Exception) {
+                "Kaydetme sırasında hata oluştu"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_analyze)
 
-        dbHelper = MatchDatabaseHelper(this)
-        isGameMode = intent.getBooleanExtra("game_mode", false)
-
+        dbHelper = VarDatabaseHelper(this)
         varOverlayView = findViewById(R.id.varOverlayView)
         miniRadarView = findViewById(R.id.miniRadarView)
         layoutWelcome = findViewById(R.id.layoutWelcome)
@@ -109,23 +95,17 @@ class AnalyzeActivity : AppCompatActivity() {
         tvVerdictTitle = findViewById(R.id.tvVerdictTitle)
         tvVerdictDetail = findViewById(R.id.tvVerdictDetail)
         tvSelectedPoint = findViewById(R.id.tvSelectedPoint)
-        btnToggleMode = findViewById(R.id.btnToggleMode)
-        btnDirection = findViewById(R.id.btnDirection)
-        btnGrassMask = findViewById(R.id.btnGrassMask)
 
-        val layoutNormalActions = findViewById<LinearLayout>(R.id.layoutNormalActions)
-        val layoutGameActions = findViewById<LinearLayout>(R.id.layoutGameActions)
+        val btnToggleMode = findViewById<Button>(R.id.btnToggleMode)
+        val btnDirection = findViewById<Button>(R.id.btnDirection)
+        val btnGrassMask = findViewById<Button>(R.id.btnGrassMask)
 
-        findViewById<Button>(R.id.btnWelcomeUpload).setOnClickListener {
-            pickImageLauncher.launch("image/*")
-        }
+        findViewById<Button>(R.id.btnWelcomeUpload).setOnClickListener { pickImageLauncher.launch("image/*") }
         findViewById<Button>(R.id.btnWelcomeDemo).setOnClickListener {
             varOverlayView.loadDemoScene()
             layoutWelcome.visibility = View.GONE
         }
-        findViewById<Button>(R.id.btnBackAnalyze).setOnClickListener {
-            finish()
-        }
+        findViewById<Button>(R.id.btnBackAnalyze).setOnClickListener { finish() }
 
         findViewById<Button>(R.id.btnNudgeLeft).setOnClickListener { varOverlayView.nudgeSelected(-1f, 0f) }
         findViewById<Button>(R.id.btnNudgeRight).setOnClickListener { varOverlayView.nudgeSelected(1f, 0f) }
@@ -148,35 +128,17 @@ class AnalyzeActivity : AppCompatActivity() {
         btnGrassMask.setOnClickListener {
             val enabled = varOverlayView.toggleGrassMask()
             btnGrassMask.text = if (enabled) "Çim: Açık" else "Çim: Kapalı"
-            btnGrassMask.setTextColor(if (enabled) Color.parseColor("#00E676") else Color.parseColor("#94A3B8"))
+            btnGrassMask.setTextColor(Color.parseColor(if (enabled) "#00E676" else "#94A3B8"))
         }
 
         findViewById<Button>(R.id.btnResetZoom).setOnClickListener { varOverlayView.resetZoom() }
         findViewById<Button>(R.id.btnUndo).setOnClickListener { varOverlayView.undoLastPoint() }
         findViewById<Button>(R.id.btnReset).setOnClickListener { varOverlayView.clearPoints() }
         findViewById<Button>(R.id.btnPickPhoto).setOnClickListener { pickImageLauncher.launch("image/*") }
-
-        findViewById<Button>(R.id.btnSaveAnalysis).setOnClickListener {
-            openSaveDialog()
-        }
-
-        findViewById<Button>(R.id.btnExportReport).setOnClickListener {
-            val res = varOverlayView.getCurrentResult()
-            if (!varOverlayView.hasImage() || res == null || !res.hasResult) {
-                Toast.makeText(this, "Rapor için önce 6 noktayı tamamlayın", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            pendingReportBitmap = varOverlayView.renderReportBitmap(miniRadarView)
-            val stamp = SimpleDateFormat("HHmmss", Locale.getDefault()).format(Date())
-            saveReportLauncher.launch("var_rapor_$stamp.png")
-        }
-
-        findViewById<Button>(R.id.btnGuessOffside).setOnClickListener {
-            submitGameGuess(true)
-        }
-        findViewById<Button>(R.id.btnGuessOnside).setOnClickListener {
-            submitGameGuess(false)
-        }
+        findViewById<Button>(R.id.btnSaveAnalysis).setOnClickListener { openSaveDialog() }
+        findViewById<Button>(R.id.btnExportReport).setOnClickListener { exportReportPng() }
+        findViewById<Button>(R.id.btnGuessOffside).setOnClickListener { submitGameGuess(true) }
+        findViewById<Button>(R.id.btnGuessOnside).setOnClickListener { submitGameGuess(false) }
 
         varOverlayView.onStateChanged = { result ->
             tvModeBadge.text = "Mod: ${result.modeLabel}"
@@ -185,8 +147,7 @@ class AnalyzeActivity : AppCompatActivity() {
             tvVerdictDetail.text = result.verdictDetail
             tvSelectedPoint.text = "Seçili Nokta: ${result.selectedLabel}"
             miniRadarView.setPositions(result.defNorm, result.attNorm)
-
-            val bg = GradientDrawable().apply {
+            layoutVerdict.background = GradientDrawable().apply {
                 cornerRadius = 20f
                 setColor(
                     when (result.isOffside) {
@@ -196,22 +157,32 @@ class AnalyzeActivity : AppCompatActivity() {
                     }
                 )
             }
-            layoutVerdict.background = bg
         }
 
-        if (isGameMode) {
+        if (intent.getBooleanExtra("game_mode", false)) {
             layoutWelcome.visibility = View.GONE
-            layoutNormalActions.visibility = View.GONE
-            layoutGameActions.visibility = View.VISIBLE
+            findViewById<LinearLayout>(R.id.layoutNormalActions).visibility = View.GONE
+            findViewById<LinearLayout>(R.id.layoutGameActions).visibility = View.VISIBLE
             tvGameStatus.visibility = View.VISIBLE
             startNewGame()
         }
     }
 
+    private fun exportReportPng() {
+        val res = varOverlayView.getCurrentResult()
+        if (!varOverlayView.hasImage() || res == null || !res.hasResult) {
+            Toast.makeText(this, "Rapor için önce 6 noktayı tamamlayın", Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingReportBitmap = varOverlayView.renderReportBitmap(miniRadarView)
+        val stamp = SimpleDateFormat("HHmmss", Locale.getDefault()).format(Date())
+        saveReportLauncher.launch("var_rapor_$stamp.png")
+    }
+
     private fun startNewGame() {
-        val loaded = quizCatalog.mapNotNull { q ->
-            val resId = resources.getIdentifier(q.drawableName, "drawable", packageName)
-            if (resId != 0) resId to q.isOffside else null
+        val loaded = quizCatalog.mapNotNull { (name, offside) ->
+            val resId = resources.getIdentifier(name, "drawable", packageName)
+            if (resId != 0) resId to offside else null
         }
 
         activeQuizList = if (loaded.isNotEmpty()) {
@@ -234,10 +205,7 @@ class AnalyzeActivity : AppCompatActivity() {
         if (resId == 0) {
             varOverlayView.loadDemoScene()
         } else {
-            val bmp = BitmapFactory.decodeResource(resources, resId)
-            if (bmp != null) {
-                varOverlayView.setMatchBitmap(bmp)
-            }
+            BitmapFactory.decodeResource(resources, resId)?.let { varOverlayView.setMatchBitmap(it) }
         }
     }
 
@@ -248,7 +216,6 @@ class AnalyzeActivity : AppCompatActivity() {
         if (isCorrect) quizScore++
 
         tvGameStatus.text = "Soru: ${quizIndex + 1}/${activeQuizList.size}  |  Doğru: $quizScore"
-
         val realText = if (realOffside) "OFSAYT" else "OFSAYT DEĞİL"
         val hasNext = quizIndex + 1 < activeQuizList.size
 
@@ -260,7 +227,6 @@ class AnalyzeActivity : AppCompatActivity() {
             mainInfoColor = if (realOffside) Color.rgb(248, 113, 113) else Color.rgb(0, 230, 118),
             subInfo = "Mevcut Skor: $quizScore / ${quizIndex + 1}",
             primaryText = if (hasNext) "Sonraki Pozisyon" else "Sonucu Gör",
-            secondaryText = null,
             onPrimary = {
                 if (hasNext) {
                     quizIndex++
@@ -268,8 +234,7 @@ class AnalyzeActivity : AppCompatActivity() {
                 } else {
                     showGameFinishedDialog()
                 }
-            },
-            onSecondary = null
+            }
         )
     }
 
@@ -304,43 +269,41 @@ class AnalyzeActivity : AppCompatActivity() {
         mainInfoColor: Int,
         subInfo: String,
         primaryText: String,
-        secondaryText: String?,
+        secondaryText: String? = null,
         onPrimary: () -> Unit,
-        onSecondary: (() -> Unit)?
+        onSecondary: (() -> Unit)? = null
     ) {
-        val dialog = Dialog(this)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(R.layout.dialog_game_result)
-        dialog.setCancelable(false)
-        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        val dialog = Dialog(this).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            setContentView(R.layout.dialog_game_result)
+            setCancelable(false)
+            window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window?.setLayout((resources.displayMetrics.density * 400).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
 
-        val widthPx = (resources.displayMetrics.density * 400).toInt()
-        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.findViewById<TextView>(R.id.tvDialogBadge).apply {
+            text = badgeText
+            background = GradientDrawable().apply {
+                cornerRadius = 40f
+                setColor(badgeColor)
+            }
+        }
+        dialog.findViewById<TextView>(R.id.tvDialogTitle).text = title
+        dialog.findViewById<TextView>(R.id.tvDialogMainInfo).apply {
+            text = mainInfo
+            setTextColor(mainInfoColor)
+        }
+        dialog.findViewById<TextView>(R.id.tvDialogSubInfo).text = subInfo
 
-        val tvBadge = dialog.findViewById<TextView>(R.id.tvDialogBadge)
-        val tvTitle = dialog.findViewById<TextView>(R.id.tvDialogTitle)
-        val tvMainInfo = dialog.findViewById<TextView>(R.id.tvDialogMainInfo)
-        val tvSubInfo = dialog.findViewById<TextView>(R.id.tvDialogSubInfo)
-        val btnPrimary = dialog.findViewById<Button>(R.id.btnDialogPrimary)
+        dialog.findViewById<Button>(R.id.btnDialogPrimary).apply {
+            text = primaryText
+            setOnClickListener {
+                dialog.dismiss()
+                onPrimary()
+            }
+        }
+
         val btnSecondary = dialog.findViewById<Button>(R.id.btnDialogSecondary)
-
-        tvBadge.text = badgeText
-        tvBadge.background = GradientDrawable().apply {
-            cornerRadius = 40f
-            setColor(badgeColor)
-        }
-
-        tvTitle.text = title
-        tvMainInfo.text = mainInfo
-        tvMainInfo.setTextColor(mainInfoColor)
-        tvSubInfo.text = subInfo
-
-        btnPrimary.text = primaryText
-        btnPrimary.setOnClickListener {
-            dialog.dismiss()
-            onPrimary()
-        }
-
         if (secondaryText != null && onSecondary != null) {
             btnSecondary.visibility = View.VISIBLE
             btnSecondary.text = secondaryText
@@ -358,11 +321,8 @@ class AnalyzeActivity : AppCompatActivity() {
     private fun saveReportToInternalStorage(): String {
         val bmp = varOverlayView.renderReportBitmap(miniRadarView) ?: return ""
         return try {
-            val dir = File(filesDir, "reports").apply { mkdirs() }
-            val file = File(dir, "var_rapor_${System.currentTimeMillis()}.png")
-            FileOutputStream(file).use { out ->
-                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
+            val file = File(File(filesDir, "reports").apply { mkdirs() }, "var_rapor_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bmp.recycle()
             file.absolutePath
         } catch (_: Exception) {
@@ -388,16 +348,16 @@ class AnalyzeActivity : AppCompatActivity() {
             .setView(input)
             .setPositiveButton("Kaydet") { _, _ ->
                 val title = input.text.toString().trim().ifEmpty { "VAR Pozisyon Analizi" }
-                val reportPath = saveReportToInternalStorage()
-                val record = MatchAnalysis(
-                    title = title,
-                    verdict = res.verdictTitle,
-                    diffCm = res.diffCm,
-                    mode = res.modeLabel,
-                    attackDirection = if (varOverlayView.isAttackRight()) "Sağa" else "Sola",
-                    reportPath = reportPath
+                dbHelper.insert(
+                    VarAnalysis(
+                        title = title,
+                        verdict = res.verdictTitle,
+                        diffCm = res.diffCm,
+                        mode = res.modeLabel,
+                        attackDirection = if (varOverlayView.isAttackRight()) "Sağa" else "Sola",
+                        reportPath = saveReportToInternalStorage()
+                    )
                 )
-                dbHelper.insert(record)
                 Toast.makeText(this, "Analiz ve rapor görseli kaydedildi", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("İptal", null)
@@ -406,14 +366,12 @@ class AnalyzeActivity : AppCompatActivity() {
 
     private fun loadBitmapFromUri(uri: Uri) {
         try {
-            contentResolver.openInputStream(uri)?.use { stream ->
-                val bmp = BitmapFactory.decodeStream(stream)
-                if (bmp != null) {
-                    varOverlayView.setMatchBitmap(bmp)
-                    layoutWelcome.visibility = View.GONE
-                } else {
-                    Toast.makeText(this, "Fotoğraf okunamadı", Toast.LENGTH_SHORT).show()
-                }
+            val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            if (bmp != null) {
+                varOverlayView.setMatchBitmap(bmp)
+                layoutWelcome.visibility = View.GONE
+            } else {
+                Toast.makeText(this, "Fotoğraf okunamadı", Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(this, "Hata: ${e.message}", Toast.LENGTH_SHORT).show()

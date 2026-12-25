@@ -4,9 +4,9 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import com.example.matchanalyzer.model.MatchAnalysis
+import com.example.matchanalyzer.model.VarAnalysis
 
-class MatchDatabaseHelper(context: Context) :
+class VarDatabaseHelper(context: Context) :
     SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION) {
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -33,7 +33,7 @@ class MatchDatabaseHelper(context: Context) :
         onCreate(db)
     }
 
-    fun insert(analysis: MatchAnalysis): Long {
+    fun insert(analysis: VarAnalysis): Long {
         val values = ContentValues().apply {
             put("title", analysis.title)
             put("verdict", analysis.verdict)
@@ -48,36 +48,25 @@ class MatchDatabaseHelper(context: Context) :
     }
 
     fun updateReportUrl(id: Int, url: String) {
-        val values = ContentValues().apply {
-            put("report_url", url)
-        }
+        val values = ContentValues().apply { put("report_url", url) }
         writableDatabase.update(TABLE_ANALYSES, values, "id = ?", arrayOf(id.toString()))
     }
 
-    fun getAll(): List<MatchAnalysis> {
-        val list = mutableListOf<MatchAnalysis>()
-        val cursor = readableDatabase.query(
-            TABLE_ANALYSES,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "created_at DESC"
-        )
-        cursor.use {
-            while (it.moveToNext()) {
+    fun getAll(): List<VarAnalysis> {
+        val list = mutableListOf<VarAnalysis>()
+        readableDatabase.query(TABLE_ANALYSES, null, null, null, null, null, "created_at DESC").use { c ->
+            while (c.moveToNext()) {
                 list.add(
-                    MatchAnalysis(
-                        id = it.getInt(it.getColumnIndexOrThrow("id")),
-                        title = it.getString(it.getColumnIndexOrThrow("title")),
-                        verdict = it.getString(it.getColumnIndexOrThrow("verdict")),
-                        diffCm = it.getInt(it.getColumnIndexOrThrow("diff_cm")),
-                        mode = it.getString(it.getColumnIndexOrThrow("mode")),
-                        attackDirection = it.getString(it.getColumnIndexOrThrow("attack_direction")),
-                        reportPath = it.getString(it.getColumnIndexOrThrow("report_path")),
-                        reportUrl = it.getString(it.getColumnIndexOrThrow("report_url")),
-                        createdAt = it.getLong(it.getColumnIndexOrThrow("created_at"))
+                    VarAnalysis(
+                        id = c.getInt(c.getColumnIndexOrThrow("id")),
+                        title = c.getString(c.getColumnIndexOrThrow("title")),
+                        verdict = c.getString(c.getColumnIndexOrThrow("verdict")),
+                        diffCm = c.getInt(c.getColumnIndexOrThrow("diff_cm")),
+                        mode = c.getString(c.getColumnIndexOrThrow("mode")),
+                        attackDirection = c.getString(c.getColumnIndexOrThrow("attack_direction")),
+                        reportPath = c.getString(c.getColumnIndexOrThrow("report_path")),
+                        reportUrl = c.getString(c.getColumnIndexOrThrow("report_url")),
+                        createdAt = c.getLong(c.getColumnIndexOrThrow("created_at"))
                     )
                 )
             }
@@ -85,12 +74,10 @@ class MatchDatabaseHelper(context: Context) :
         return list
     }
 
-    fun getCount(): Int {
-        val cursor = readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE_ANALYSES", null)
-        cursor.use {
-            return if (it.moveToFirst()) it.getInt(0) else 0
+    fun getCount(): Int =
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE_ANALYSES", null).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
         }
-    }
 
     fun deleteById(id: Int) {
         writableDatabase.delete(TABLE_ANALYSES, "id = ?", arrayOf(id.toString()))

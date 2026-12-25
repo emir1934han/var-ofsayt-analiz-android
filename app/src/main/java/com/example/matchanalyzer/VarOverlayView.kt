@@ -30,7 +30,6 @@ data class VarResult(
     val defNorm: PointF?,
     val attNorm: PointF?,
     val selectedLabel: String,
-    val selectedIsPlayer: Boolean,
     val modeLabel: String
 )
 
@@ -50,13 +49,12 @@ class VarOverlayView @JvmOverloads constructor(
     private var panY = 0f
     private var lastPanX = 0f
     private var lastPanY = 0f
-    private var isPanning = false
-
     private var lastFocusX = 0f
     private var lastFocusY = 0f
     private var downX = 0f
     private var downY = 0f
     private var downTime = 0L
+    private var isPanning = false
     private var hadMultiTouch = false
     private var movedTooMuch = false
     private var pendingNewPoint: PointF? = null
@@ -88,7 +86,31 @@ class VarOverlayView @JvmOverloads constructor(
     private val pitchLenM = 105.0f
     private val pitchWidM = 68.0f
 
+    private val defColor = Color.rgb(45, 155, 250)
+    private val attColor = Color.rgb(240, 55, 50)
+    private val calColor = Color.rgb(0, 230, 145)
+
     var onStateChanged: ((VarResult) -> Unit)? = null
+
+    private val calLinePaint = strokePaint(Color.argb(185, 0, 230, 145), 3.5f)
+    private val defLinePaint = strokePaint(Color.argb(165, 45, 155, 250), 6f)
+    private val attLinePaint = strokePaint(Color.argb(165, 240, 55, 50), 6f)
+    private val defGuidePaint = strokePaint(defColor, 4f, dashed = true)
+    private val attGuidePaint = strokePaint(attColor, 4f, dashed = true)
+    private val pointFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pointStrokePaint = strokePaint(Color.WHITE, 3f)
+    private val selectedRingPaint = strokePaint(Color.rgb(0, 255, 180), 3.5f)
+    private val loupeBorderPaint = strokePaint(calColor, 4f)
+    private val crosshairPaint = strokePaint(Color.argb(200, 0, 255, 150), 2f)
+    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(0, 255, 165)
+        textSize = 24f
+        typeface = Typeface.DEFAULT_BOLD
+        setShadowLayer(4f, 0f, 0f, Color.BLACK)
+    }
 
     private val scaleDetector = ScaleGestureDetector(
         context,
@@ -114,85 +136,19 @@ class VarOverlayView @JvmOverloads constructor(
         }
     )
 
-    private val calLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(185, 0, 230, 145)
-        strokeWidth = 3.5f
-        style = Paint.Style.STROKE
-    }
-
-    private val defLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(165, 45, 155, 250)
-        strokeWidth = 6f
-        style = Paint.Style.STROKE
-    }
-
-    private val attLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(165, 240, 55, 50)
-        strokeWidth = 6f
-        style = Paint.Style.STROKE
-    }
-
-    private val defGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(45, 155, 250)
-        strokeWidth = 4f
-        style = Paint.Style.STROKE
-        pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
-    }
-
-    private val attGuidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(240, 55, 50)
-        strokeWidth = 4f
-        style = Paint.Style.STROKE
-        pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
-    }
-
-    private val pointFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-
-    private val pointStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        strokeWidth = 3f
-        style = Paint.Style.STROKE
-    }
-
-    private val selectedRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0, 255, 180)
-        strokeWidth = 3.5f
-        style = Paint.Style.STROKE
-    }
-
-    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0, 255, 165)
-        textSize = 24f
-        typeface = Typeface.DEFAULT_BOLD
-        setShadowLayer(4f, 0f, 0f, Color.BLACK)
-    }
-
-    private val loupeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0, 230, 145)
-        strokeWidth = 4f
-        style = Paint.Style.STROKE
-    }
-
-    private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(200, 0, 255, 150)
-        strokeWidth = 2f
-    }
-
-    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
+    private fun strokePaint(color: Int, width: Float, dashed: Boolean = false) =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            strokeWidth = width
+            style = Paint.Style.STROKE
+            if (dashed) pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
+        }
 
     fun hasImage(): Boolean = imageBitmap != null
 
     fun getCurrentResult(): VarResult? = lastResult
 
     fun isAttackRight(): Boolean = attackRight
-
-    fun isGrassMaskEnabled(): Boolean = useGrassMask
-
-    fun getMode(): CalibrationMode = mode
 
     fun setMatchBitmap(bitmap: Bitmap) {
         imageBitmap = bitmap
@@ -208,11 +164,7 @@ class VarOverlayView @JvmOverloads constructor(
     }
 
     fun toggleMode(): CalibrationMode {
-        mode = if (mode == CalibrationMode.VP_TWO_LINES) {
-            CalibrationMode.BOX_FOUR_CORNERS
-        } else {
-            CalibrationMode.VP_TWO_LINES
-        }
+        mode = if (mode == CalibrationMode.VP_TWO_LINES) CalibrationMode.BOX_FOUR_CORNERS else CalibrationMode.VP_TWO_LINES
         clearPoints()
         return mode
     }
@@ -242,9 +194,13 @@ class VarOverlayView @JvmOverloads constructor(
         val key = selectedKey ?: return
         val cur = getPointByKey(key) ?: return
         val step = max(1f, bmp.width / 700f)
-        val nx = (cur.x + dxPx * step).coerceIn(0f, bmp.width.toFloat())
-        val ny = (cur.y + dyPx * step).coerceIn(0f, bmp.height.toFloat())
-        updatePointByKey(key, PointF(nx, ny))
+        updatePointByKey(
+            key,
+            PointF(
+                (cur.x + dxPx * step).coerceIn(0f, bmp.width.toFloat()),
+                (cur.y + dyPx * step).coerceIn(0f, bmp.height.toFloat())
+            )
+        )
         triggerNudgeMagnifier()
         notifyState()
         invalidate()
@@ -308,9 +264,9 @@ class VarOverlayView @JvmOverloads constructor(
 
         val maskPixels = IntArray(mw * mh)
         val hsv = FloatArray(3)
-        var minOverallY = mh
-        var maxOverallY = 0
-        var greenColumns = 0
+        var minY = mh
+        var maxY = 0
+        var greenCols = 0
 
         for (x in 0 until mw) {
             var colTop = mh
@@ -326,21 +282,19 @@ class VarOverlayView @JvmOverloads constructor(
                 }
             }
             if (count >= 3 && colBot > colTop) {
-                greenColumns++
-                if (colTop < minOverallY) minOverallY = colTop
-                if (colBot > maxOverallY) maxOverallY = colBot
-                for (y in colTop..colBot) {
-                    maskPixels[y * mw + x] = Color.WHITE
-                }
+                greenCols++
+                minY = min(minY, colTop)
+                maxY = max(maxY, colBot)
+                for (y in colTop..colBot) maskPixels[y * mw + x] = Color.WHITE
             }
         }
 
-        if (greenColumns > mw * 0.15f && maxOverallY > minOverallY) {
-            val mask = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888)
-            mask.setPixels(maskPixels, 0, mw, 0, 0, mw, mh)
-            grassMaskBitmap = mask
-            grassTopPx = (minOverallY.toFloat() / mh) * bmp.height
-            grassBotPx = (maxOverallY.toFloat() / mh) * bmp.height
+        if (greenCols > mw * 0.15f && maxY > minY) {
+            grassMaskBitmap = Bitmap.createBitmap(mw, mh, Bitmap.Config.ARGB_8888).apply {
+                setPixels(maskPixels, 0, mw, 0, 0, mw, mh)
+            }
+            grassTopPx = (minY.toFloat() / mh) * bmp.height
+            grassBotPx = (maxY.toFloat() / mh) * bmp.height
         } else {
             grassMaskBitmap = null
             grassTopPx = 0f
@@ -360,9 +314,7 @@ class VarOverlayView @JvmOverloads constructor(
         val scale = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
         val drawW = bmp.width * scale
         val drawH = bmp.height * scale
-        val left = (width - drawW) / 2f
-        val top = (height - drawH) / 2f
-        baseRect.set(left, top, left + drawW, top + drawH)
+        baseRect.set((width - drawW) / 2f, (height - drawH) / 2f, (width + drawW) / 2f, (height + drawH) / 2f)
     }
 
     private fun clampPan() {
@@ -397,6 +349,15 @@ class VarOverlayView @JvmOverloads constructor(
         return PointF(px.coerceIn(0f, bmp.width.toFloat()), py.coerceIn(0f, bmp.height.toFloat()))
     }
 
+    private fun resetTouchState() {
+        pendingNewPoint = null
+        dragOriginPoint = null
+        isDraggingPoint = false
+        isPanning = false
+        hadMultiTouch = false
+        movedTooMuch = false
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (imageBitmap == null) return false
 
@@ -411,14 +372,10 @@ class VarOverlayView @JvmOverloads constructor(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                resetTouchState()
                 downX = event.x
                 downY = event.y
                 downTime = event.eventTime
-                hadMultiTouch = false
-                movedTooMuch = false
-                pendingNewPoint = null
-                dragOriginPoint = null
-                isPanning = false
 
                 val hit = findNearestPointOnScreen(event.x, event.y, 48f)
                 if (hit != null) {
@@ -427,9 +384,7 @@ class VarOverlayView @JvmOverloads constructor(
                     isDraggingPoint = true
                     notifyState()
                 } else {
-                    isDraggingPoint = false
-                    val waitingPoint = calPoints.size < 4 || defenderPt == null || attackerPt == null
-                    if (waitingPoint) {
+                    if (calPoints.size < 4 || defenderPt == null || attackerPt == null) {
                         pendingNewPoint = screenToBitmap(event.x, event.y)
                     }
                     lastPanX = event.x
@@ -442,7 +397,7 @@ class VarOverlayView @JvmOverloads constructor(
             MotionEvent.ACTION_POINTER_DOWN -> {
                 hadMultiTouch = true
                 pendingNewPoint = null
-                if (isDraggingPoint && selectedKey != null && dragOriginPoint != null && (event.eventTime - downTime < 250L)) {
+                if (isDraggingPoint && selectedKey != null && dragOriginPoint != null && event.eventTime - downTime < 250L) {
                     updatePointByKey(selectedKey!!, dragOriginPoint!!)
                     notifyState()
                 }
@@ -459,13 +414,10 @@ class VarOverlayView @JvmOverloads constructor(
                     return true
                 }
 
-                val moveDist = hypot(event.x - downX, event.y - downY)
-                if (moveDist > 18f) {
+                if (hypot(event.x - downX, event.y - downY) > 18f) {
                     movedTooMuch = true
                     pendingNewPoint = null
-                    if (!isDraggingPoint && zoomScale > 1f) {
-                        isPanning = true
-                    }
+                    if (!isDraggingPoint && zoomScale > 1f) isPanning = true
                 }
 
                 if (isDraggingPoint && selectedKey != null) {
@@ -503,23 +455,13 @@ class VarOverlayView @JvmOverloads constructor(
                     }
                     notifyState()
                 }
-                pendingNewPoint = null
-                dragOriginPoint = null
-                isDraggingPoint = false
-                isPanning = false
-                hadMultiTouch = false
-                movedTooMuch = false
+                resetTouchState()
                 invalidate()
                 return true
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                pendingNewPoint = null
-                dragOriginPoint = null
-                isDraggingPoint = false
-                isPanning = false
-                hadMultiTouch = false
-                movedTooMuch = false
+                resetTouchState()
                 invalidate()
                 return true
             }
@@ -528,14 +470,14 @@ class VarOverlayView @JvmOverloads constructor(
     }
 
     private fun findNearestPointOnScreen(sx: Float, sy: Float, threshold: Float): String? {
-        val list = mutableListOf<Pair<String, PointF>>()
-        attackerPt?.let { list.add("att" to it) }
-        defenderPt?.let { list.add("def" to it) }
-        calPoints.forEachIndexed { idx, pt -> list.add("cal_$idx" to pt) }
-
+        val points = buildList {
+            attackerPt?.let { add("att" to it) }
+            defenderPt?.let { add("def" to it) }
+            calPoints.forEachIndexed { i, pt -> add("cal_$i" to pt) }
+        }
         var bestKey: String? = null
         var bestDist = threshold
-        for ((k, bmpPt) in list) {
+        for ((k, bmpPt) in points) {
             val sp = bitmapToScreen(bmpPt)
             val d = hypot(sx - sp.x, sy - sp.y)
             if (d < bestDist) {
@@ -557,32 +499,23 @@ class VarOverlayView @JvmOverloads constructor(
         }
     }
 
-    private fun getPointByKey(key: String?): PointF? {
-        if (key == null) return null
-        return when {
-            key == "def" -> defenderPt
-            key == "att" -> attackerPt
-            key.startsWith("cal_") -> calPoints.getOrNull(key.removePrefix("cal_").toIntOrNull() ?: -1)
-            else -> null
-        }
+    private fun getPointByKey(key: String?): PointF? = when {
+        key == null -> null
+        key == "def" -> defenderPt
+        key == "att" -> attackerPt
+        key.startsWith("cal_") -> calPoints.getOrNull(key.removePrefix("cal_").toIntOrNull() ?: -1)
+        else -> null
     }
 
-    private fun getSelectedLabel(key: String?): String {
-        if (key == null) return "Yok"
-        return when {
-            key == "def" -> "Savunmacı (Mavi)"
-            key == "att" -> "Hücumcu (Kırmızı)"
-            key.startsWith("cal_") -> {
-                val idx = key.removePrefix("cal_").toIntOrNull() ?: return "Yok"
-                val names = if (mode == CalibrationMode.VP_TWO_LINES) {
-                    listOf("C1-A", "C1-B", "C2-A", "C2-B")
-                } else {
-                    listOf("K1", "K2", "K3", "K4")
-                }
-                names.getOrNull(idx) ?: "Nokta"
-            }
-            else -> "Yok"
-        }
+    private fun calNames(): List<String> =
+        if (mode == CalibrationMode.VP_TWO_LINES) listOf("C1-A", "C1-B", "C2-A", "C2-B") else listOf("K1", "K2", "K3", "K4")
+
+    private fun getSelectedLabel(key: String?): String = when {
+        key == null -> "Yok"
+        key == "def" -> "Savunmacı (Mavi)"
+        key == "att" -> "Hücumcu (Kırmızı)"
+        key.startsWith("cal_") -> calNames().getOrNull(key.removePrefix("cal_").toIntOrNull() ?: -1) ?: "Nokta"
+        else -> "Yok"
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -608,12 +541,10 @@ class VarOverlayView @JvmOverloads constructor(
     private fun drawScene(canvas: Canvas, bmp: Bitmap, drawRect: RectF, forReport: Boolean) {
         canvas.drawBitmap(bmp, null, drawRect, null)
 
-        fun toView(pt: PointF): PointF {
-            return PointF(
-                drawRect.left + (pt.x / bmp.width) * drawRect.width(),
-                drawRect.top + (pt.y / bmp.height) * drawRect.height()
-            )
-        }
+        fun toView(pt: PointF) = PointF(
+            drawRect.left + (pt.x / bmp.width) * drawRect.width(),
+            drawRect.top + (pt.y / bmp.height) * drawRect.height()
+        )
 
         if (calPoints.size >= 2) {
             calLinePaint.alpha = if (forReport) 95 else 185
@@ -627,14 +558,15 @@ class VarOverlayView @JvmOverloads constructor(
                     canvas.drawLine(c.x, c.y, d.x, d.y, calLinePaint)
                 }
             } else {
-                val path = Path()
-                val first = toView(calPoints[0])
-                path.moveTo(first.x, first.y)
-                for (i in 1 until calPoints.size) {
-                    val p = toView(calPoints[i])
-                    path.lineTo(p.x, p.y)
+                val path = Path().apply {
+                    val first = toView(calPoints[0])
+                    moveTo(first.x, first.y)
+                    for (i in 1 until calPoints.size) {
+                        val p = toView(calPoints[i])
+                        lineTo(p.x, p.y)
+                    }
+                    if (calPoints.size == 4) close()
                 }
-                if (calPoints.size == 4) path.close()
                 canvas.drawPath(path, calLinePaint)
             }
         }
@@ -643,16 +575,8 @@ class VarOverlayView @JvmOverloads constructor(
             val applyMask = useGrassMask && grassMaskBitmap != null
             val saveCount = if (applyMask) canvas.saveLayer(drawRect, null) else -1
 
-            defenderPt?.let { pt ->
-                lastDefDir?.let { dir ->
-                    drawInfiniteLine(canvas, drawRect, toView(pt), toView(PointF(pt.x + dir.x, pt.y + dir.y)), defLinePaint)
-                }
-            }
-            attackerPt?.let { pt ->
-                lastAttDir?.let { dir ->
-                    drawInfiniteLine(canvas, drawRect, toView(pt), toView(PointF(pt.x + dir.x, pt.y + dir.y)), attLinePaint)
-                }
-            }
+            drawOffsideLine(canvas, drawRect, defenderPt, lastDefDir, defLinePaint) { toView(it) }
+            drawOffsideLine(canvas, drawRect, attackerPt, lastAttDir, attLinePaint) { toView(it) }
 
             if (applyMask) {
                 canvas.drawBitmap(grassMaskBitmap!!, null, drawRect, maskPaint)
@@ -661,45 +585,58 @@ class VarOverlayView @JvmOverloads constructor(
         }
 
         if (!forReport) {
-            val names = if (mode == CalibrationMode.VP_TWO_LINES) {
-                listOf("C1-A", "C1-B", "C2-A", "C2-B")
-            } else {
-                listOf("K1", "K2", "K3", "K4")
-            }
+            val names = calNames()
             calPoints.forEachIndexed { idx, pt ->
                 val sp = toView(pt)
-                drawDot(canvas, sp, Color.rgb(0, 230, 145), 9f, selectedKey == "cal_$idx")
+                drawDot(canvas, sp, calColor, 9f, selectedKey == "cal_$idx")
                 canvas.drawText(names[idx], sp.x + 12f, sp.y - 10f, labelPaint)
             }
         }
 
-        defenderPt?.let { pt ->
-            val sp = toView(pt)
-            val dropH = drawRect.height() * defDropRatio
-            val topY = max(drawRect.top, sp.y - dropH)
-            canvas.drawLine(sp.x, sp.y, sp.x, topY, defGuidePaint)
-            pointFillPaint.color = Color.rgb(45, 155, 250)
-            canvas.drawCircle(sp.x, topY, 5f, pointFillPaint)
-            drawDot(canvas, sp, Color.rgb(45, 155, 250), 10f, !forReport && selectedKey == "def")
+        defenderPt?.let {
+            drawPlayerMarker(canvas, toView(it), defColor, drawRect.height() * defDropRatio, drawRect.top, 10f, !forReport && selectedKey == "def", true)
         }
+        attackerPt?.let {
+            drawPlayerMarker(canvas, toView(it), attColor, drawRect.height() * attDropRatio, drawRect.top, 10f, !forReport && selectedKey == "att", true)
+        }
+    }
 
-        attackerPt?.let { pt ->
-            val sp = toView(pt)
-            val dropH = drawRect.height() * attDropRatio
-            val topY = max(drawRect.top, sp.y - dropH)
-            canvas.drawLine(sp.x, sp.y, sp.x, topY, attGuidePaint)
-            pointFillPaint.color = Color.rgb(240, 55, 50)
-            canvas.drawCircle(sp.x, topY, 5f, pointFillPaint)
-            drawDot(canvas, sp, Color.rgb(240, 55, 50), 10f, !forReport && selectedKey == "att")
+    private fun drawOffsideLine(
+        canvas: Canvas,
+        clip: RectF,
+        pt: PointF?,
+        dir: PointF?,
+        paint: Paint,
+        map: (PointF) -> PointF
+    ) {
+        if (pt == null || dir == null) return
+        drawInfiniteLine(canvas, clip, map(pt), map(PointF(pt.x + dir.x, pt.y + dir.y)), paint)
+    }
+
+    private fun drawPlayerMarker(
+        canvas: Canvas,
+        foot: PointF,
+        color: Int,
+        dropH: Float,
+        minY: Float,
+        radius: Float,
+        selected: Boolean,
+        showTopDot: Boolean
+    ) {
+        val topY = max(minY, foot.y - dropH)
+        canvas.drawLine(foot.x, foot.y, foot.x, topY, if (color == defColor) defGuidePaint else attGuidePaint)
+        if (showTopDot) {
+            pointFillPaint.color = color
+            canvas.drawCircle(foot.x, topY, 5f, pointFillPaint)
         }
+        drawDot(canvas, foot, color, radius, selected)
     }
 
     private fun drawMagnifier(canvas: Canvas, bmp: Bitmap, focusBmpPt: PointF) {
         val boxSize = min(width, height) * 0.34f
         val margin = 18f
         val activeScreen = bitmapToScreen(focusBmpPt)
-        val placeRight = activeScreen.x < width * 0.45f && activeScreen.y < height * 0.55f
-        val left = if (placeRight) width - boxSize - margin else margin
+        val left = if (activeScreen.x < width * 0.45f && activeScreen.y < height * 0.55f) width - boxSize - margin else margin
         val dst = RectF(left, margin, left + boxSize, margin + boxSize)
 
         drawZoomCrop(canvas, bmp, focusBmpPt, dst, showCrosshair = true)
@@ -723,36 +660,15 @@ class VarOverlayView @JvmOverloads constructor(
 
         val scaleX = dst.width() / max(1f, srcRect.width().toFloat())
         val scaleY = dst.height() / max(1f, srcRect.height().toFloat())
-        fun toLocal(p: PointF): PointF = PointF(
-            dst.left + (p.x - srcRect.left) * scaleX,
-            dst.top + (p.y - srcRect.top) * scaleY
-        )
+        fun toLocal(p: PointF) = PointF(dst.left + (p.x - srcRect.left) * scaleX, dst.top + (p.y - srcRect.top) * scaleY)
 
         if (calPoints.size == 4) {
-            defenderPt?.let { pt ->
-                lastDefDir?.let { dir ->
-                    drawInfiniteLine(canvas, dst, toLocal(pt), toLocal(PointF(pt.x + dir.x, pt.y + dir.y)), defLinePaint)
-                }
-            }
-            attackerPt?.let { pt ->
-                lastAttDir?.let { dir ->
-                    drawInfiniteLine(canvas, dst, toLocal(pt), toLocal(PointF(pt.x + dir.x, pt.y + dir.y)), attLinePaint)
-                }
-            }
+            drawOffsideLine(canvas, dst, defenderPt, lastDefDir, defLinePaint) { toLocal(it) }
+            drawOffsideLine(canvas, dst, attackerPt, lastAttDir, attLinePaint) { toLocal(it) }
         }
 
-        defenderPt?.let { pt ->
-            val lp = toLocal(pt)
-            val drop = bmp.height * defDropRatio * scaleY
-            canvas.drawLine(lp.x, lp.y, lp.x, lp.y - drop, defGuidePaint)
-            drawDot(canvas, lp, Color.rgb(45, 155, 250), 6f, false)
-        }
-        attackerPt?.let { pt ->
-            val lp = toLocal(pt)
-            val drop = bmp.height * attDropRatio * scaleY
-            canvas.drawLine(lp.x, lp.y, lp.x, lp.y - drop, attGuidePaint)
-            drawDot(canvas, lp, Color.rgb(240, 55, 50), 6f, false)
-        }
+        defenderPt?.let { drawPlayerMarker(canvas, toLocal(it), defColor, bmp.height * defDropRatio * scaleY, dst.top, 6f, false, false) }
+        attackerPt?.let { drawPlayerMarker(canvas, toLocal(it), attColor, bmp.height * attDropRatio * scaleY, dst.top, 6f, false, false) }
 
         if (showCrosshair) {
             val fp = toLocal(focusBmpPt)
@@ -767,9 +683,7 @@ class VarOverlayView @JvmOverloads constructor(
         pointFillPaint.color = color
         canvas.drawCircle(pt.x, pt.y, radius, pointFillPaint)
         canvas.drawCircle(pt.x, pt.y, radius, pointStrokePaint)
-        if (selected) {
-            canvas.drawCircle(pt.x, pt.y, radius + 6f, selectedRingPaint)
-        }
+        if (selected) canvas.drawCircle(pt.x, pt.y, radius + 6f, selectedRingPaint)
     }
 
     private fun drawInfiniteLine(canvas: Canvas, clip: RectF, p1: PointF, p2: PointF, paint: Paint) {
@@ -782,17 +696,11 @@ class VarOverlayView @JvmOverloads constructor(
 
         canvas.save()
         canvas.clipRect(clip)
-        canvas.drawLine(
-            p1.x - ux * 4500f, p1.y - uy * 4500f,
-            p1.x + ux * 4500f, p1.y + uy * 4500f,
-            paint
-        )
+        canvas.drawLine(p1.x - ux * 4500f, p1.y - uy * 4500f, p1.x + ux * 4500f, p1.y + uy * 4500f, paint)
         canvas.restore()
     }
 
-    private fun computeVanishingPoint(
-        p1: PointF, p2: PointF, p3: PointF, p4: PointF
-    ): Pair<PointF?, PointF> {
+    private fun computeVanishingPoint(p1: PointF, p2: PointF, p3: PointF, p4: PointF): Pair<PointF?, PointF> {
         val v1x = p2.x - p1.x
         val v1y = p2.y - p1.y
         val v2x = p4.x - p3.x
@@ -816,7 +724,6 @@ class VarOverlayView @JvmOverloads constructor(
         val a1 = p1.y - p2.y
         val b1 = p2.x - p1.x
         val c1 = p1.x * p2.y - p2.x * p1.y
-
         val a2 = p3.y - p4.y
         val b2 = p4.x - p3.x
         val c2 = p3.x * p4.y - p4.x * p3.y
@@ -826,42 +733,45 @@ class VarOverlayView @JvmOverloads constructor(
 
         val vx = (b1 * c2 - b2 * c1) / det
         val vy = (c1 * a2 - c2 * a1) / det
-        if (hypot(vx, vy) > 50000f) return null to fallback
-
-        return PointF(vx, vy) to fallback
+        return (if (hypot(vx, vy) > 50000f) null else PointF(vx, vy)) to fallback
     }
 
-    private fun lineXAtY(pt: PointF, dir: PointF, targetY: Float): Float {
-        if (abs(dir.y) < 1e-4f) return pt.x
-        return pt.x + ((targetY - pt.y) / dir.y) * dir.x
+    private fun lineXAtY(pt: PointF, dir: PointF, targetY: Float): Float =
+        if (abs(dir.y) < 1e-4f) pt.x else pt.x + ((targetY - pt.y) / dir.y) * dir.x
+
+    private fun buildStepText(): String = when {
+        imageBitmap == null -> "Fotoğraf yükleyin veya demo açın"
+        calPoints.size < 4 -> {
+            val prompts = if (mode == CalibrationMode.VP_TWO_LINES) {
+                listOf(
+                    "1/6: 1. paralel çizginin başına dokun",
+                    "2/6: 1. paralel çizginin sonuna dokun",
+                    "3/6: 2. paralel çizginin başına dokun",
+                    "4/6: 2. paralel çizginin sonuna dokun"
+                )
+            } else {
+                listOf(
+                    "1/6: Ceza sahası SOL-ÜST köşe",
+                    "2/6: Ceza sahası SAĞ-ÜST köşe",
+                    "3/6: Ceza sahası SAĞ-ALT köşe",
+                    "4/6: Ceza sahası SOL-ALT köşe"
+                )
+            }
+            prompts[calPoints.size]
+        }
+        defenderPt == null -> "5/6: Savunmacı ayağına dokun (Mavi)"
+        attackerPt == null -> "6/6: Hücumcu ayağına dokun (Kırmızı)"
+        else -> "Hazır! Noktayı seçip ince ayar yapabilirsin"
     }
 
     private fun notifyState() {
         val modeLabel = if (mode == CalibrationMode.VP_TWO_LINES) "2 Çizgi (Ufuk Noktası)" else "4 Köşe (Homography)"
-        val step = when {
-            imageBitmap == null -> "Fotoğraf yükleyin veya demo açın"
-            mode == CalibrationMode.VP_TWO_LINES && calPoints.size == 0 -> "1/6: 1. paralel çizginin başına dokun"
-            mode == CalibrationMode.VP_TWO_LINES && calPoints.size == 1 -> "2/6: 1. paralel çizginin sonuna dokun"
-            mode == CalibrationMode.VP_TWO_LINES && calPoints.size == 2 -> "3/6: 2. paralel çizginin başına dokun"
-            mode == CalibrationMode.VP_TWO_LINES && calPoints.size == 3 -> "4/6: 2. paralel çizginin sonuna dokun"
-            mode == CalibrationMode.BOX_FOUR_CORNERS && calPoints.size == 0 -> "1/6: Ceza sahası SOL-ÜST köşe"
-            mode == CalibrationMode.BOX_FOUR_CORNERS && calPoints.size == 1 -> "2/6: Ceza sahası SAĞ-ÜST köşe"
-            mode == CalibrationMode.BOX_FOUR_CORNERS && calPoints.size == 2 -> "3/6: Ceza sahası SAĞ-ALT köşe"
-            mode == CalibrationMode.BOX_FOUR_CORNERS && calPoints.size == 3 -> "4/6: Ceza sahası SOL-ALT köşe"
-            defenderPt == null -> "5/6: Savunmacı ayağına dokun (Mavi)"
-            attackerPt == null -> "6/6: Hücumcu ayağına dokun (Kırmızı)"
-            else -> "Hazır! Noktayı seçip ince ayar yapabilirsin"
-        }
 
         lastDefDir = null
         lastAttDir = null
         var defNorm: PointF? = null
         var attNorm: PointF? = null
-        var verdictTitle = "KARAR BEKLENİYOR"
-        var verdictDetail = "4 saha noktası + 2 oyuncu seçin"
-        var isOffside: Boolean? = null
-        var diffCm = 0
-        var hasResult = false
+        var diffM: Float? = null
 
         if (calPoints.size == 4) {
             if (mode == CalibrationMode.VP_TWO_LINES) {
@@ -877,13 +787,11 @@ class VarOverlayView @JvmOverloads constructor(
                     val xr1 = lineXAtY(calPoints[0], dir1, refY)
                     val xr2 = lineXAtY(calPoints[2], dir2, refY)
                     val xLeft = min(xr1, xr2)
-                    val xRight = max(xr1, xr2)
-                    val spanPx = max(15f, xRight - xLeft)
+                    val spanPx = max(15f, max(xr1, xr2) - xLeft)
                     val u = (xp - xLeft) / spanPx
                     val pitchX = if (attackRight) (pitchLenM - boxLenM) + u * boxLenM else u * boxLenM
-                    val nx = (pitchX / pitchLenM).coerceIn(0.02f, 0.98f)
-                    val ny = ((pt.y - grassTopPx) / gSpan).coerceIn(0.08f, 0.92f)
-                    return Triple(PointF(nx, ny), xp, spanPx)
+                    val norm = PointF((pitchX / pitchLenM).coerceIn(0.02f, 0.98f), ((pt.y - grassTopPx) / gSpan).coerceIn(0.08f, 0.92f))
+                    return Triple(norm, xp, spanPx)
                 }
 
                 defenderPt?.let { lastDefDir = getDir(it) }
@@ -895,21 +803,11 @@ class VarOverlayView @JvmOverloads constructor(
                     val (aN, xAtt, _) = toRadar(attackerPt!!, lastAttDir!!, yMid)
                     defNorm = dN
                     attNorm = aN
-
-                    val pxDiff = if (attackRight) (xAtt - xDef) else (xDef - xAtt)
-                    val diffM = pxDiff * (boxLenM / spanPx)
-                    diffCm = (abs(diffM) * 100f).roundToInt()
-                    hasResult = true
-                    isOffside = diffM > 0.05f
-                    verdictTitle = if (isOffside) "OFSAYT" else "TEMİZ (OFSAYT YOK)"
-                    verdictDetail = if (isOffside) "Hücumcu +$diffCm cm önde" else "Savunma $diffCm cm önde/hizada"
+                    val pxDiff = if (attackRight) xAtt - xDef else xDef - xAtt
+                    diffM = pxDiff * (boxLenM / spanPx)
                 } else {
-                    defenderPt?.let { pt ->
-                        lastDefDir?.let { d -> defNorm = toRadar(pt, d, pt.y).first }
-                    }
-                    attackerPt?.let { pt ->
-                        lastAttDir?.let { d -> attNorm = toRadar(pt, d, pt.y).first }
-                    }
+                    defenderPt?.let { pt -> lastDefDir?.let { defNorm = toRadar(pt, it, pt.y).first } }
+                    attackerPt?.let { pt -> lastAttDir?.let { attNorm = toRadar(pt, it, pt.y).first } }
                 }
             } else {
                 val src = floatArrayOf(
@@ -918,66 +816,63 @@ class VarOverlayView @JvmOverloads constructor(
                     calPoints[2].x, calPoints[2].y,
                     calPoints[3].x, calPoints[3].y
                 )
-                val dst = floatArrayOf(
-                    0f, 0f,
-                    boxLenM, 0f,
-                    boxLenM, boxWidM,
-                    0f, boxWidM
-                )
+                val dst = floatArrayOf(0f, 0f, boxLenM, 0f, boxLenM, boxWidM, 0f, boxWidM)
                 val hMatrix = Matrix()
                 val hInvMatrix = Matrix()
                 if (hMatrix.setPolyToPoly(src, 0, dst, 0, 4) && hMatrix.invert(hInvMatrix)) {
-                    fun toWorld(pt: PointF): PointF {
+                    fun mapPt(m: Matrix, pt: PointF): PointF {
                         val arr = floatArrayOf(pt.x, pt.y)
-                        hMatrix.mapPoints(arr)
+                        m.mapPoints(arr)
                         return PointF(arr[0], arr[1])
                     }
-                    fun toPixel(wPt: PointF): PointF {
-                        val arr = floatArrayOf(wPt.x, wPt.y)
-                        hInvMatrix.mapPoints(arr)
-                        return PointF(arr[0], arr[1])
-                    }
-                    fun toRadar(xm: Float, ym: Float): PointF {
-                        val pxM = if (attackRight) (pitchLenM - boxLenM) + xm else xm
-                        val pyM = (pitchWidM - boxWidM) * 0.5f + ym
+                    fun toRadar(w: PointF): PointF {
+                        val pxM = if (attackRight) (pitchLenM - boxLenM) + w.x else w.x
+                        val pyM = (pitchWidM - boxWidM) * 0.5f + w.y
                         return PointF((pxM / pitchLenM).coerceIn(0.02f, 0.98f), (pyM / pitchWidM).coerceIn(0.06f, 0.94f))
                     }
-
-                    var defWorld: PointF? = null
-                    var attWorld: PointF? = null
-
-                    defenderPt?.let { pt ->
-                        val w = toWorld(pt)
-                        defWorld = w
+                    fun projectPlayer(pt: PointF): Pair<PointF, PointF> {
+                        val w = mapPt(hMatrix, pt)
                         val stepY = if (w.y < boxWidM * 0.5f) 4f else -4f
-                        val other = toPixel(PointF(w.x, w.y + stepY))
-                        lastDefDir = PointF(other.x - pt.x, other.y - pt.y)
-                        defNorm = toRadar(w.x, w.y)
+                        val other = mapPt(hInvMatrix, PointF(w.x, w.y + stepY))
+                        return w to PointF(other.x - pt.x, other.y - pt.y)
                     }
 
-                    attackerPt?.let { pt ->
-                        val w = toWorld(pt)
-                        attWorld = w
-                        val stepY = if (w.y < boxWidM * 0.5f) 4f else -4f
-                        val other = toPixel(PointF(w.x, w.y + stepY))
-                        lastAttDir = PointF(other.x - pt.x, other.y - pt.y)
-                        attNorm = toRadar(w.x, w.y)
+                    val defWorld = defenderPt?.let {
+                        val (w, dir) = projectPlayer(it)
+                        lastDefDir = dir
+                        defNorm = toRadar(w)
+                        w
                     }
-
+                    val attWorld = attackerPt?.let {
+                        val (w, dir) = projectPlayer(it)
+                        lastAttDir = dir
+                        attNorm = toRadar(w)
+                        w
+                    }
                     if (defWorld != null && attWorld != null) {
-                        val diffM = if (attackRight) (attWorld!!.x - defWorld!!.x) else (defWorld!!.x - attWorld!!.x)
-                        diffCm = (abs(diffM) * 100f).roundToInt()
-                        hasResult = true
-                        isOffside = diffM > 0.05f
-                        verdictTitle = if (isOffside) "OFSAYT" else "TEMİZ (OFSAYT YOK)"
-                        verdictDetail = if (isOffside) "Hücumcu +$diffCm cm önde" else "Savunma $diffCm cm önde/hizada"
+                        diffM = if (attackRight) attWorld.x - defWorld.x else defWorld.x - attWorld.x
                     }
                 }
             }
         }
 
+        var verdictTitle = "KARAR BEKLENİYOR"
+        var verdictDetail = "4 saha noktası + 2 oyuncu seçin"
+        var isOffside: Boolean? = null
+        var diffCm = 0
+        var hasResult = false
+
+        if (diffM != null) {
+            diffCm = (abs(diffM) * 100f).roundToInt()
+            hasResult = true
+            val offside = diffM > 0.05f
+            isOffside = offside
+            verdictTitle = if (offside) "OFSAYT" else "TEMİZ (OFSAYT YOK)"
+            verdictDetail = if (offside) "Hücumcu +$diffCm cm önde" else "Savunma $diffCm cm önde/hizada"
+        }
+
         val result = VarResult(
-            stepText = step,
+            stepText = buildStepText(),
             verdictTitle = verdictTitle,
             verdictDetail = verdictDetail,
             isOffside = isOffside,
@@ -986,7 +881,6 @@ class VarOverlayView @JvmOverloads constructor(
             defNorm = defNorm,
             attNorm = attNorm,
             selectedLabel = getSelectedLabel(selectedKey),
-            selectedIsPlayer = selectedKey == "def" || selectedKey == "att",
             modeLabel = modeLabel
         )
         lastResult = result
@@ -1003,22 +897,13 @@ class VarOverlayView @JvmOverloads constructor(
         val canvas = Canvas(report)
         canvas.drawColor(Color.rgb(18, 22, 28))
 
-        val topMaxW = repW - 48f
-        val topMaxH = 530f
-        val scale = min(topMaxW / bmp.width, topMaxH / bmp.height)
+        val scale = min((repW - 48f) / bmp.width, 530f / bmp.height)
         val nw = bmp.width * scale
         val nh = bmp.height * scale
-        val ox = (repW - nw) * 0.5f
-        val oy = 18f + (topMaxH - nh) * 0.5f
-        val topRect = RectF(ox, oy, ox + nw, oy + nh)
-
+        val topRect = RectF((repW - nw) * 0.5f, 18f + (530f - nh) * 0.5f, (repW + nw) * 0.5f, 18f + (530f + nh) * 0.5f)
         drawScene(canvas, bmp, topRect, forReport = true)
 
-        val borderPaint = Paint().apply {
-            color = Color.rgb(75, 85, 102)
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
+        val borderPaint = strokePaint(Color.rgb(75, 85, 102), 2f)
         canvas.drawRect(topRect, borderPaint)
 
         val y0 = 574f
@@ -1028,11 +913,8 @@ class VarOverlayView @JvmOverloads constructor(
 
         defenderPt?.let { drawZoomCrop(canvas, bmp, it, defRect, showCrosshair = false) }
         attackerPt?.let { drawZoomCrop(canvas, bmp, it, attRect, showCrosshair = false) }
-
-        val defBoxBorder = Paint(borderPaint).apply { color = Color.rgb(45, 155, 250); strokeWidth = 3f }
-        val attBoxBorder = Paint(borderPaint).apply { color = Color.rgb(240, 55, 50); strokeWidth = 3f }
-        canvas.drawRect(defRect, defBoxBorder)
-        canvas.drawRect(attRect, attBoxBorder)
+        canvas.drawRect(defRect, strokePaint(defColor, 3f))
+        canvas.drawRect(attRect, strokePaint(attColor, 3f))
 
         canvas.save()
         canvas.translate(radarRect.left, radarRect.top)
@@ -1084,65 +966,55 @@ class VarOverlayView @JvmOverloads constructor(
     }
 
     private fun createDemoMatchBitmap(): Bitmap {
-        val topW = 800
-        val topH = 600
-        val top = Bitmap.createBitmap(topW, topH, Bitmap.Config.ARGB_8888)
+        val top = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
         val tc = Canvas(top)
-
         val light = Paint().apply { color = Color.rgb(44, 138, 48) }
         val dark = Paint().apply { color = Color.rgb(38, 124, 42) }
         for (i in 0 until 10) {
-            tc.drawRect(i * 80f, 0f, (i + 1) * 80f, topH.toFloat(), if (i % 2 == 0) light else dark)
+            tc.drawRect(i * 80f, 0f, (i + 1) * 80f, 600f, if (i % 2 == 0) light else dark)
         }
 
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeWidth = 6f
-            style = Paint.Style.STROKE
-        }
+        val line = strokePaint(Color.WHITE, 6f)
         tc.drawRect(140f, 80f, 680f, 520f, line)
         tc.drawRect(500f, 195f, 680f, 405f, line)
-        tc.drawLine(680f, 0f, 680f, topH.toFloat(), line)
+        tc.drawLine(680f, 0f, 680f, 600f, line)
         tc.drawArc(RectF(55f, 215f, 225f, 385f), 125f, 110f, false, line)
 
-        val outW = 920
-        val outH = 620
-        val warped = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val warped = Bitmap.createBitmap(920, 620, Bitmap.Config.ARGB_8888)
         val wc = Canvas(warped)
         wc.drawColor(Color.rgb(28, 34, 42))
 
         val m = Matrix()
-        val src = floatArrayOf(0f, 0f, topW.toFloat(), 0f, topW.toFloat(), topH.toFloat(), 0f, topH.toFloat())
-        val dst = floatArrayOf(175f, 115f, 765f, 130f, 910f, 595f, 15f, 570f)
-        m.setPolyToPoly(src, 0, dst, 0, 4)
+        m.setPolyToPoly(
+            floatArrayOf(0f, 0f, 800f, 0f, 800f, 600f, 0f, 600f), 0,
+            floatArrayOf(175f, 115f, 765f, 130f, 910f, 595f, 15f, 570f), 0, 4
+        )
         wc.drawBitmap(top, m, Paint(Paint.FILTER_BITMAP_FLAG))
         top.recycle()
 
-        val standPaint = Paint().apply { color = Color.rgb(30, 35, 45) }
-        wc.drawRect(0f, 0f, outW.toFloat(), 104f, standPaint)
+        wc.drawRect(0f, 0f, 920f, 104f, Paint().apply { color = Color.rgb(30, 35, 45) })
+
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 60, 24) }
+        val leg = strokePaint(Color.WHITE, 5f)
+        val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(235, 205, 185) }
+        val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 18f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
 
         fun drawPlayer(fx: Float, fy: Float, jerseyColor: Int, tag: String) {
-            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(22, 60, 24) }
-            val leg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; strokeWidth = 5f }
-            val jersey = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = jerseyColor }
-            val head = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(235, 205, 185) }
-            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 18f
-                textAlign = Paint.Align.CENTER
-                typeface = Typeface.DEFAULT_BOLD
-            }
             wc.drawOval(RectF(fx - 14f, fy - 5f, fx + 14f, fy + 6f), shadow)
             wc.drawLine(fx - 5f, fy, fx - 4f, fy - 24f, leg)
             wc.drawLine(fx + 5f, fy, fx + 4f, fy - 24f, leg)
-            wc.drawRect(fx - 11f, fy - 54f, fx + 11f, fy - 22f, jersey)
+            wc.drawRect(fx - 11f, fy - 54f, fx + 11f, fy - 22f, Paint().apply { color = jerseyColor })
             wc.drawCircle(fx, fy - 64f, 9f, head)
             wc.drawText(tag, fx, fy - 80f, txt)
         }
 
         drawPlayer(435f, 355f, Color.rgb(35, 115, 225), "SAVUNMA")
         drawPlayer(470f, 280f, Color.rgb(225, 45, 45), "HÜCUM")
-
         return warped
     }
 }
